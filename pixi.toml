@@ -1,7 +1,7 @@
 [workspace]
 authors = ["Marius S <39998+winding-lines@users.noreply.github.com>"]
 name = "brotli.mojo"
-version = "0.2.3"
+version = "0.2.4"
 description = "A Mojo Brotli binding (RFC 7932 compress/decompress) via FFI to libbrotlienc/libbrotlidec. Brotli is the last Parquet page codec magmalake could not read."
 preview = ["pixi-build"]
 channels = [
@@ -25,7 +25,7 @@ brotli-shim = { path = "shim" }
 # Added by `pixi shelf add lint-mojo`: the linter comes from GitHub as a pixi
 # source dependency pinned at the revision mojoshelf published, and builds
 # the `mojolint` executable into every environment next to mojo-lsp-server.
-lint-mojo = { git = "https://github.com/magmalake/lint.mojo.git", rev = "2028ef015fef8443c0ff4e23552b5eb4cb52eab1" }
+lint-mojo = { git = "https://github.com/magmalake/lint.mojo.git", rev = "bf35f14774d6e2c71bf74ecb6a7896dad708a24a" }
 
 [tasks]
 # Round-trip gate: compress -> decompress -> original at several sizes and
@@ -58,7 +58,7 @@ bench = ["bench"]
 # import stays `from brotli import …`.
 [package]
 name = "brotli-mojo"
-version = "0.2.3"
+version = "0.2.4"
 
 [package.build]
 backend = { name = "pixi-build-mojo", version = "0.*" }
