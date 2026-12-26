@@ -1,32 +1,29 @@
-"""`brotli` — Mojo bindings to libbrotlienc/libbrotlidec (RFC 7932) via a thin
-C shim (libbrotlimojo.{dylib,so}), loaded through an `OwnedDLHandle`.
+"""`brotli` — Brotli (RFC 7932): the decoder in pure Mojo, the encoder from
+libbrotlienc.
 
-Brotli is a Parquet page codec (`CompressionCodec.BROTLI`) and the last one
-magmalake could not read. A Brotli stream records **no uncompressed size**
-anywhere — not in a header, not in a trailer — which shapes this API:
+Brotli is a Parquet page codec (`CompressionCodec.BROTLI`). A Brotli stream
+records **no uncompressed size** anywhere — not in a header, not in a trailer —
+which shapes this API:
 
 - `decompress(data, uncompressed_size)` is the Parquet path. A page header
-  carries `uncompressed_page_size`, so the output buffer can be sized exactly
-  and the stream decoded in a single pass.
+  carries `uncompressed_page_size`, so the output buffer can be sized exactly.
 - `decompress_unsized(data)` is for everything else (a bare `.br` file, a blob
-  from somewhere that did not record a length). It guesses a capacity and
-  doubles it until the stream fits, re-decoding from the start each time —
-  Brotli's one-shot decoder cannot resume, so a short buffer costs a full
-  retry. Use the sized form whenever the size is known.
+  from somewhere that did not record a length). It grows the output as it goes.
 
-Mirrors zstd.mojo's and lz4.mojo's FFI pattern: a single-call C wrapper
-(shim/brotli_wrapper.c, built to $CONDA_PREFIX/lib/libbrotlimojo.{dylib,so} by
-the brotli-shim pixi package) so Mojo never reads back internal library state
-after a foreign call. The handle is opened **once per process** and never
-closed (`_LIB` below) — a `dlopen`/`dlclose` cycle costs hundreds of
-microseconds, far more than decompressing a Parquet page, so opening one per
-call made the binding's fixed cost dwarf the work it wrapped. It is passed as
-an `imm` borrow to each worker function, so Mojo's ASAP destruction cannot
+Decompression makes no foreign calls and takes untrusted input: a corrupt or
+truncated stream raises, and nothing is read or written out of bounds.
+
+Compression goes through a thin C shim (shim/brotli_wrapper.c, built to
+$CONDA_PREFIX/lib/libbrotlimojo.{dylib,so} by the brotli-shim pixi package),
+one C call per operation. The shim is loaded by the first `compress`, **once
+per process**, and never closed (`_LIB` below). The handle is passed as an
+`imm` borrow to the worker function, so Mojo's ASAP destruction cannot
 `dlclose` the library between `get_function` and the call it returned.
 """
 
 from std.sys import CompilationTarget
 
+from ._decode import Decoder
 from ._dlopen import open_library
 from std.ffi import _Global, OwnedDLHandle, c_int, c_long_long
 
@@ -46,10 +43,6 @@ comptime MIN_WINDOW_BITS = 10
 comptime MAX_WINDOW_BITS = 24
 comptime DEFAULT_WINDOW_BITS = 22
 """`BROTLI_DEFAULT_WINDOW` — a 4 MiB sliding window."""
-
-comptime _ERR_GENERIC = -1
-comptime _ERR_TOO_SMALL = -2
-comptime _ERR_TRUNCATED = -3
 
 
 comptime _SHIM_FILE = (
@@ -112,19 +105,6 @@ def _ptr_of(data: Span[UInt8, _]) -> Int:
     if len(data) == 0:
         return 0
     return Int(data.unsafe_ptr())
-
-
-def _error_string(imm lib: OwnedDLHandle, code: Int) raises -> String:
-    """libbrotli's own message for a `BrotliDecoderErrorCode`.
-
-    The string is one of libbrotli's static literals, so its lifetime outlives
-    this call regardless of `lib`."""
-    var name_fn = lib.get_function[Int]("brm_error_string")
-    var addr = name_fn(c_int(code))
-    if addr == 0:
-        return String("<unknown brotli error>")
-    var p = Pointer[UInt8, ImmUnsafeUntrackedOrigin](unsafe_from_address=addr)
-    return String(unsafe_from_utf8_ptr=p)
 
 
 # ===----------------------------------------------------------------------===#
@@ -195,68 +175,56 @@ def compress(
 
 
 # ===----------------------------------------------------------------------===#
-# Decompression. Brotli streams carry no uncompressed size, so the sized and
-# unsized paths are genuinely different operations.
+# Decompression, in Mojo. Brotli streams carry no uncompressed size, so the
+# sized and unsized paths are genuinely different operations.
 # ===----------------------------------------------------------------------===#
 
 
-def _do_decompress_into(
-    imm lib: OwnedDLHandle,
-    data: Span[UInt8, _],
-    dst: Span[mut=True, UInt8, _],
-) raises -> Int:
-    """One decode pass into `dst`. Returns bytes written, or `_ERR_TOO_SMALL`
-    for the caller to grow and retry; raises on corrupt or truncated input."""
-    var decompress_fn = lib.get_function[c_long_long]("brm_decompress")
+def _failed(data: Span[UInt8, _], cause: Error) -> Error:
+    var message = String(cause)
+    if message == "truncated":
+        return Error(
+            "brotli.decompress: input ended mid-stream (truncated after ",
+            len(data),
+            " bytes)",
+        )
+    return Error("brotli.decompress: ", message)
 
-    # A one-element list stands in for the `int*` out-parameter, the same way
-    # zstd.mojo passes its streaming positions.
-    var err = List[Int32](capacity=1)
-    err.resize(1, 0)
 
-    var out_ptr = Int(0)
-    if len(dst) > 0:
-        out_ptr = Int(dst.unsafe_ptr())
-    var written = Int(
-        decompress_fn(
-            _ptr_of(data),
-            c_long_long(len(data)),
-            out_ptr,
-            c_long_long(len(dst)),
-            Int(err.unsafe_ptr()),
-        )
-    )
-    if written == _ERR_TOO_SMALL:
-        return _ERR_TOO_SMALL
-    if written == _ERR_TRUNCATED:
-        raise Error(
-            "brotli.decompress: input ended mid-stream (truncated after "
-            + String(len(data))
-            + " bytes)"
-        )
-    if written < 0:
-        raise Error(
-            "brotli.decompress: " + _error_string(lib, Int(err[0]))
-        )
-    return written
+def _decompress_into(
+    data: Span[UInt8, _], dst: Span[mut=True, UInt8, _]
+) raises -> Optional[Int]:
+    """Decode `data` into `dst` and return the size, or None if it doesn't
+    fit."""
+    var decoder = Decoder(data)
+    var written = 0
+    while True:
+        try:
+            guard case .some(size) = decoder.next() else:
+                return written
+            if size > len(dst) - written:
+                return None
+            decoder.decode(dst, written)
+            written += size
+        except e:
+            raise _failed(data, e)
 
 
 def decompress_into(
     data: Span[UInt8, _], dst: Span[mut=True, UInt8, _]
 ) raises -> Int:
     """Decompress a Brotli stream into a caller-supplied buffer, returning the
-    number of bytes written.
+    number of bytes written. When `dst` is larger than that, some of the bytes
+    after them may have been overwritten.
 
     Raises if `dst` is too small — Brotli records no uncompressed size, so this
     cannot grow the buffer for you. Use `decompress_unsized` when the size is
     genuinely unknown."""
-    ref lib = _lib()
-    var written = _do_decompress_into(lib, data, dst)
-    if written == _ERR_TOO_SMALL:
+    guard case .some(written) = _decompress_into(data, dst) else:
         raise Error(
-            "brotli.decompress_into: destination too small ("
-            + String(len(dst))
-            + " bytes)"
+            "brotli.decompress_into: destination too small (",
+            len(dst),
+            " bytes)",
         )
     return written
 
@@ -268,56 +236,47 @@ def decompress(
     Parquet page path, where `uncompressed_page_size` comes from the page
     header. `uncompressed_size` must be exact; a stream that decodes to a
     different length is treated as corrupt."""
-    ref lib = _lib()
-    var out = List[UInt8](capacity=uncompressed_size)
-    out.resize(uncompressed_size, 0)
-
-    var written = _do_decompress_into(lib, data, Span(out))
-    if written == _ERR_TOO_SMALL:
+    if uncompressed_size < 0:
+        raise Error("brotli.decompress: negative size")
+    var out = List[UInt8]()
+    out.resize(unsafe_uninit_length=uncompressed_size)
+    guard case .some(written) = _decompress_into(data, Span(out)) else:
         raise Error(
-            "brotli.decompress: stream decodes to more than the "
-            + String(uncompressed_size)
-            + " bytes it was said to hold"
+            "brotli.decompress: stream decodes to more than the ",
+            uncompressed_size,
+            " bytes it was said to hold",
         )
     if written != uncompressed_size:
         raise Error(
-            "brotli.decompress: size mismatch (got "
-            + String(written)
-            + ", expected "
-            + String(uncompressed_size)
-            + ")"
+            "brotli.decompress: size mismatch (got ",
+            written,
+            ", expected ",
+            uncompressed_size,
+            ")",
         )
     return out^
 
 
 def decompress_unsized(data: Span[UInt8, _]) raises -> List[UInt8]:
-    """Decompress a Brotli stream of unknown decoded length.
-
-    Starts from a guess and doubles until the stream fits. Each retry decodes
-    from the beginning — Brotli's decoder cannot resume a one-shot call into a
-    bigger buffer — so prefer `decompress` whenever the size is known out of
-    band, which for Parquet it always is."""
-    ref lib = _lib()
-
-    # Brotli routinely reaches 4–10x on the text it is tuned for; starting at
-    # 8x keeps the common case to a single pass without over-allocating wildly.
-    var cap = len(data) * 8
-    if cap < 4096:
-        cap = 4096
-
+    """Decompress a Brotli stream of unknown decoded length. Each meta-block
+    says how much it adds, so the output grows as the stream is read."""
+    var decoder = Decoder(data)
+    var out = List[UInt8]()
     while True:
-        var out = List[UInt8](capacity=cap)
-        out.resize(cap, 0)
-        var written = _do_decompress_into(lib, data, Span(out))
-        if written != _ERR_TOO_SMALL:
-            out.resize(written, 0)
-            return out^
-        cap *= 2
+        try:
+            guard case .some(size) = decoder.next() else:
+                return out^
+            var written = len(out)
+            if written + size > out.capacity():
+                out.reserve(max(written + size, 2 * written))
+            out.resize(unsafe_uninit_length=written + size)
+            decoder.decode(Span(out), written)
+        except e:
+            raise _failed(data, e)
 
 
 # ===----------------------------------------------------------------------===#
-# Library versions. Encoder and decoder ship as separate shared libraries and
-# can in principle differ, so both are reported.
+# Library version.
 # ===----------------------------------------------------------------------===#
 
 
@@ -334,12 +293,4 @@ def encoder_version() raises -> String:
     """
     ref lib = _lib()
     var version_fn = lib.get_function[c_long_long]("brm_encoder_version")
-    return _format_version(Int(version_fn()))
-
-
-def decoder_version() raises -> String:
-    """The libbrotlidec version this process is linked against, e.g. "1.1.0".
-    """
-    ref lib = _lib()
-    var version_fn = lib.get_function[c_long_long]("brm_decoder_version")
     return _format_version(Int(version_fn()))
