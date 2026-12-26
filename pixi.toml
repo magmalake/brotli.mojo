@@ -59,6 +59,11 @@ bench = ["bench"]
 [package]
 name = "brotli-mojo"
 version = "0.2.6"
+description = "A Mojo Brotli binding (RFC 7932 compress/decompress) via FFI to libbrotlienc/libbrotlidec. Brotli is the last Parquet page codec magmalake could not read."
+homepage = "https://magmalake.dev"
+repository = "https://github.com/magmalake/brotli.mojo"
+license = "Apache-2.0"
+license-file = "LICENSE"
 
 [package.build]
 backend = { name = "pixi-build-mojo", version = "0.3.*" }

@@ -2,6 +2,9 @@
 name = "brotli-shim"
 version = "0.1.0"
 description = "C FFI shim for brotli-mojo: libbrotlimojo.{dylib,so}, dlopened at runtime"
+homepage = "https://magmalake.dev"
+repository = "https://github.com/magmalake/brotli.mojo"
+license = "Apache-2.0"
 
 [package.build]
 backend = { name = "pixi-build-cmake", version = "*" }
