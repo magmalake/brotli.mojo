@@ -132,7 +132,7 @@ def test_empty_roundtrip() raises:
 
 
 def test_compression_actually_compresses() raises:
-    # Guards against a shim that silently stores instead of compressing.
+    # Guards against an encoder that silently stores instead of compressing.
     var src = _pattern(64 * 1024)
     var comp = compress(src, quality=5)
     assert_true(len(comp) < len(src) // 10)

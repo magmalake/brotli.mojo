@@ -1,7 +1,7 @@
 """The library search outside pixi (see `brotli._dlopen`).
 
 `pixi run test` also runs the tests with `CONDA_PREFIX` unset, which
-loads the shim through the binary's rpath, as from a plain shell.
+loads libbrotlienc through the binary's rpath, as from a plain shell.
 This file checks the search order, that the real library opens, and that a
 missing one raises a clear Error rather than aborting.
 """
@@ -13,7 +13,7 @@ from std.testing import assert_equal, assert_true, TestSuite
 from brotli._dlopen import executable_dir, library_candidates, open_library
 
 
-comptime FILE = "libbrotlimojo.dylib" if CompilationTarget.is_macos() else "libbrotlimojo.so"
+comptime FILE = "libbrotlienc.1.dylib" if CompilationTarget.is_macos() else "libbrotlienc.so.1"
 
 
 def test_candidates_order() raises:

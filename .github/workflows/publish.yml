@@ -61,18 +61,10 @@ jobs:
       - name: Use the Mojo Forge package name
         run: |
           python3 - <<'PY'
-          import re
           s = open("pixi.toml").read()
           old = '\n[package]\nname = "brotli-mojo"\n'
           assert s.count(old) == 1
           open("pixi.toml", "w").write(s.replace(old, '\n[package]\nname = "brotli"\n'))
-
-          # The C shim is a package of its own; this publishes both together.
-          for path in ("pixi.toml", "shim/pixi.toml"):
-              s = open(path).read()
-              s, n = re.subn(r"(?m)^\[package\]$", "[package]\npublish = true", s)
-              assert n == 1, path
-              open(path, "w").write(s)
           PY
 
       - name: Build and publish
