@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-26
+
 ### Changed
 
 - Decompression is pure Mojo. libbrotlidec is not used, and libbrotlienc loads

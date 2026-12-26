@@ -1,5 +1,5 @@
 name = "brotli-mojo"
-version = "0.2.6"
+version = "0.3.0"
 description = "Brotli (RFC 7932): decompression in pure Mojo, compression via libbrotlienc"
 tags = ["brotli", "compression", "parquet", "rfc7932", "ffi", "magmalake"]
 # other tins this one depends on; omit if none
