@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Changed
+
+- Decompression is pure Mojo. libbrotlidec is not used, and libbrotlienc loads
+  only when something is compressed. (#40)
+- `decompress_unsized` decodes once instead of retrying with bigger buffers.
+- `decompress_into` may overwrite bytes of `dst` past the count it returns.
+
+### Removed
+
+- `decoder_version`, which gave libbrotlidec's version.
+
 ## 0.2.6 - 2026-12-25
 
 ## 0.2.5 - 2026-12-21

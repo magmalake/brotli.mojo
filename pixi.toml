@@ -2,7 +2,7 @@
 authors = ["Marius S <39998+winding-lines@users.noreply.github.com>"]
 name = "brotli.mojo"
 version = "0.2.6"
-description = "A Mojo Brotli binding (RFC 7932 compress/decompress) via FFI to libbrotlienc/libbrotlidec. Brotli is the last Parquet page codec magmalake could not read."
+description = "Brotli (RFC 7932) for Mojo: decompression in pure Mojo, compression through libbrotlienc. Brotli is a Parquet page codec."
 preview = ["pixi-build"]
 channels = [
     "https://conda.modular.com/max",
@@ -16,9 +16,12 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 # it moves across all magmalake tins together.
 [dependencies]
 mojo-compiler = "==1.3.0"
-libbrotlidec = ">=1.1,<2"
 libbrotlienc = ">=1.1,<2"
 libbrotlicommon = ">=1.1,<2"
+# The `brotli` command-line tool, and Python for one generated stream, for the
+# tests only: they check the decoder against the tool.
+brotli-bin = ">=1.1,<2"
+python = ">=3.10"
 # The FFI shim is a pixi package (shim/); pixi builds it and installs
 # lib/libbrotlimojo.{dylib,so} into the env — no manual build step.
 brotli-shim = { path = "shim" }
@@ -30,11 +33,12 @@ lint-mojo = { git = "https://github.com/magmalake/lint.mojo.git", rev = "bf35f14
 [tasks]
 # Round-trip gate: compress -> decompress -> original at several sizes and
 # qualities, known-vector checks against the reference encoder, and the
-# corrupt/truncated/too-small error paths. The shim is dlopened at runtime
+# corrupt/truncated/too-small error paths, then the decoder against the brotli
+# tool (test/cli_test.sh). The shim is dlopened at runtime
 # from $CONDA_PREFIX/lib, installed by the brotli-shim package.
 # The second half runs the test binaries again with CONDA_PREFIX unset: the
 # shim must then be found through the binary's rpath, as from a plain shell.
-test = { cmd = "mkdir -p build && mojo build test/brotli_test.mojo -I src -o build/brotli-test && mojo build test/dlopen_test.mojo -I src -o build/dlopen-test && ./build/brotli-test && ./build/dlopen-test && env -u CONDA_PREFIX ./build/brotli-test && env -u CONDA_PREFIX ./build/dlopen-test" }
+test = { cmd = "mkdir -p build && mojo build test/brotli_test.mojo -I src -o build/brotli-test && mojo build test/dlopen_test.mojo -I src -o build/dlopen-test && ./build/brotli-test && ./build/dlopen-test && env -u CONDA_PREFIX ./build/brotli-test && env -u CONDA_PREFIX ./build/dlopen-test && bash test/cli_test.sh" }
 # mojolint (lint-mojo, below): the origin and threading mistakes the compiler
 # lets through, with mojo-lsp-server behind the rules. Exit 1 on findings.
 lint = { cmd = "mojolint --lsp -I src src test" }
@@ -59,7 +63,7 @@ bench = ["bench"]
 [package]
 name = "brotli-mojo"
 version = "0.2.6"
-description = "A Mojo Brotli binding (RFC 7932 compress/decompress) via FFI to libbrotlienc/libbrotlidec. Brotli is the last Parquet page codec magmalake could not read."
+description = "Brotli (RFC 7932) for Mojo: decompression in pure Mojo, compression through libbrotlienc. Brotli is a Parquet page codec."
 homepage = "https://magmalake.dev"
 repository = "https://github.com/magmalake/brotli.mojo"
 license = "Apache-2.0"

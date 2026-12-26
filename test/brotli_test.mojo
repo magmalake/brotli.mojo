@@ -17,7 +17,6 @@ from brotli import (
     MODE_GENERIC,
     MODE_TEXT,
     compress,
-    decoder_version,
     decompress,
     decompress_into,
     decompress_unsized,
@@ -276,11 +275,9 @@ def test_decompress_wrong_size_raises() raises:
 # ===----------------------------------------------------------------------===#
 
 
-def test_versions() raises:
+def test_encoder_version() raises:
     var enc = encoder_version()
-    var dec = decoder_version()
     assert_true(enc.byte_length() > 0)
-    assert_equal(enc, dec)
 
 
 def main() raises:

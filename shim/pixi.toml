@@ -1,6 +1,6 @@
 [package]
 name = "brotli-shim"
-version = "0.1.0"
+version = "0.2.0"
 description = "C FFI shim for brotli-mojo: libbrotlimojo.{dylib,so}, dlopened at runtime"
 homepage = "https://magmalake.dev"
 repository = "https://github.com/magmalake/brotli.mojo"
@@ -10,7 +10,7 @@ license = "Apache-2.0"
 backend = { name = "pixi-build-cmake", version = "*" }
 
 # conda-forge splits Brotli five ways, and the headers are not where you would
-# guess: `libbrotlidec` / `libbrotlienc` / `libbrotlicommon` ship only the
+# guess: `libbrotlienc` / `libbrotlicommon` ship only the
 # shared objects and pkg-config files, while `include/brotli/*.h` lives in the
 # `brotli` package. Without `brotli` here the CMake configure finds no headers
 # in the prefix — and on a developer machine with Homebrew installed it
@@ -18,6 +18,5 @@ backend = { name = "pixi-build-cmake", version = "*" }
 # fails on Linux CI.
 [package.host-dependencies]
 brotli = ">=1.1,<2"
-libbrotlidec = ">=1.1,<2"
 libbrotlienc = ">=1.1,<2"
 libbrotlicommon = ">=1.1,<2"
