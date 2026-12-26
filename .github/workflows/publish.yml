@@ -56,10 +56,8 @@ jobs:
       - name: Unit tests
         run: pixi run --locked test
 
-      # On Mojo Forge the package is `brotli-mlake`. The manifest keeps
+      # On Mojo Forge the package is `brotli`. The manifest keeps
       # `brotli-mojo`, the name everything that depends on it by git uses.
-      # Not plain `brotli`: conda-forge packages need its own `brotli`, and an
-      # environment holds one package of a name.
       - name: Use the Mojo Forge package name
         run: |
           python3 - <<'PY'
@@ -67,7 +65,7 @@ jobs:
           s = open("pixi.toml").read()
           old = '\n[package]\nname = "brotli-mojo"\n'
           assert s.count(old) == 1
-          open("pixi.toml", "w").write(s.replace(old, '\n[package]\nname = "brotli-mlake"\n'))
+          open("pixi.toml", "w").write(s.replace(old, '\n[package]\nname = "brotli"\n'))
 
           # The C shim is a package of its own; this publishes both together.
           for path in ("pixi.toml", "shim/pixi.toml"):
