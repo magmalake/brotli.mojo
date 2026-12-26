@@ -13,19 +13,18 @@ which shapes this API:
 Decompression makes no foreign calls and takes untrusted input: a corrupt or
 truncated stream raises, and nothing is read or written out of bounds.
 
-Compression goes through a thin C shim (shim/brotli_wrapper.c, built to
-$CONDA_PREFIX/lib/libbrotlimojo.{dylib,so} by the brotli-shim pixi package),
-one C call per operation. The shim is loaded by the first `compress`, **once
-per process**, and never closed (`_LIB` below). The handle is passed as an
-`imm` borrow to the worker function, so Mojo's ASAP destruction cannot
-`dlclose` the library between `get_function` and the call it returned.
+Compression calls conda-forge's libbrotlienc directly. The library is loaded by
+the first `compress`, **once per process**, and never closed (`_LIB` below).
+The handle is passed as an `imm` borrow to the worker function, so Mojo's ASAP
+destruction cannot `dlclose` the library between `get_function` and the call it
+returned.
 """
 
 from std.sys import CompilationTarget
 
 from ._decode import Decoder
 from ._dlopen import open_library
-from std.ffi import _Global, OwnedDLHandle, c_int, c_long_long
+from std.ffi import _Global, OwnedDLHandle, c_int, c_size_t, c_uint
 
 
 comptime MODE_GENERIC = 0
@@ -45,38 +44,37 @@ comptime DEFAULT_WINDOW_BITS = 22
 """`BROTLI_DEFAULT_WINDOW` — a 4 MiB sliding window."""
 
 
-comptime _SHIM_FILE = (
-    "libbrotlimojo.dylib"
+comptime _LIB_FILE = (
+    "libbrotlienc.1.dylib"
     if CompilationTarget.is_macos()
-    else "libbrotlimojo.so"
+    else "libbrotlienc.so.1"
 )
-"""The shim's file name: CMake gives it the platform's shared-library
-extension."""
+"""The encoder library's file name, with the ABI version it is called as."""
 
 
-struct _Shim(Movable):
-    """The process-wide shim handle, or why it couldn't be opened."""
+struct _Library(Movable):
+    """The process-wide libbrotlienc handle, or why it couldn't be opened."""
 
     var handle: Optional[OwnedDLHandle]
     var error: String
 
     def __init__(out self):
         try:
-            self.handle = open_library("brotli.mojo", _SHIM_FILE)
+            self.handle = open_library("brotli.mojo", _LIB_FILE)
             self.error = String("")
         except e:
             self.handle = None
             self.error = String(e)
 
 
-def _open_lib() -> _Shim:
-    """`dlopen` the shim, once, for the life of the process. A failure is
+def _open_lib() -> _Library:
+    """`dlopen` libbrotlienc, once, for the life of the process. A failure is
     kept and raised by `_lib()` on every use, never an abort."""
-    return _Shim()
+    return _Library()
 
 
-comptime _LIB = _Global["brotli_mojo_shim", _open_lib]
-"""The shim handle, opened on first use and never closed.
+comptime _LIB = _Global["brotli_mojo_libbrotlienc", _open_lib]
+"""The libbrotlienc handle, opened on first use and never closed.
 
 `dlopen`/`dlclose` is not free — on macOS a full open/close cycle of an
 already-resident library measures around 450 microseconds, orders of magnitude
@@ -91,12 +89,12 @@ def _lib() raises -> ref[MutUnsafeUntrackedOrigin] OwnedDLHandle:
     """The cached handle, borrowed. Never destroy the referent.
 
     Raises:
-        Error: If the shim can't be found (see `_dlopen.open_library`).
+        Error: If libbrotlienc can't be found (see `_dlopen.open_library`).
     """
-    ref shim = _LIB.get_or_create_ptr()[]
-    if not shim.handle:
-        raise Error(shim.error)
-    return shim.handle.unsafe_value()
+    ref library = _LIB.get_or_create_ptr()[]
+    if not library.handle:
+        raise Error(library.error)
+    return library.handle.unsafe_value()
 
 
 def _ptr_of(data: Span[UInt8, _]) -> Int:
@@ -119,11 +117,14 @@ def _do_compress(
     lgwin: Int,
     mode: Int,
 ) raises -> List[UInt8]:
-    var bound_fn = lib.get_function[c_long_long]("brm_max_compressed_size")
-    var compress_fn = lib.get_function[c_long_long]("brm_compress")
+    var bound_fn = lib.get_function[c_size_t](
+        "BrotliEncoderMaxCompressedSize"
+    )
+    var compress_fn = lib.get_function[c_int]("BrotliEncoderCompress")
 
     var in_len = len(data)
-    var cap = Int(bound_fn(c_long_long(in_len)))
+    # 0 means the bound itself would overflow.
+    var cap = Int(bound_fn(c_size_t(in_len)))
     if cap <= 0:
         raise Error(
             "brotli.compress: input too large to bound ("
@@ -133,20 +134,21 @@ def _do_compress(
 
     var out = List[UInt8](capacity=cap)
     out.resize(cap, 0)
-    var written = Int(
-        compress_fn(
-            _ptr_of(data),
-            c_long_long(in_len),
-            Int(out.unsafe_ptr()),
-            c_long_long(cap),
-            c_int(quality),
-            c_int(lgwin),
-            c_int(mode),
-        )
+    # The capacity on the way in, the compressed size on the way out.
+    var size = c_size_t(cap)
+    var ok = compress_fn(
+        c_int(quality),
+        c_int(lgwin),
+        c_int(mode),
+        c_size_t(in_len),
+        _ptr_of(data),
+        Pointer(to=size),
+        out.unsafe_ptr(),
     )
-    if written < 0:
-        raise Error("brotli.compress failed (rc=" + String(written) + ")")
-    out.resize(written, 0)
+    # libbrotlienc gives no reason for a failure.
+    if ok == 0:
+        raise Error("brotli.compress: libbrotlienc failed")
+    out.resize(Int(size), 0)
     return out^
 
 
@@ -292,5 +294,5 @@ def encoder_version() raises -> String:
     """The libbrotlienc version this process is linked against, e.g. "1.1.0".
     """
     ref lib = _lib()
-    var version_fn = lib.get_function[c_long_long]("brm_encoder_version")
+    var version_fn = lib.get_function[c_uint]("BrotliEncoderVersion")
     return _format_version(Int(version_fn()))

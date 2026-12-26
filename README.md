@@ -4,8 +4,7 @@
 
 Brotli ([RFC 7932](https://www.rfc-editor.org/rfc/rfc7932)) for Mojo.
 **Decompression is pure Mojo**, with no C library. Compression uses
-libbrotlienc through a small C shim, loaded the first time something is
-compressed.
+conda-forge's libbrotlienc, loaded the first time something is compressed.
 
 Part of [**magmalake**](https://magmalake.org) — data lake building blocks in Mojo.
 
@@ -34,11 +33,10 @@ its 121 word transforms. The encoder is still the reference implementation's.
 ## Prerequisites
 
 - [pixi](https://pixi.sh) — manages the Mojo toolchain and, for compression,
-  conda-forge's `libbrotlienc` and `libbrotlicommon`.
+  conda-forge's `libbrotlienc`.
 - macOS (`osx-arm64`) or Linux (`linux-64`, `linux-aarch64`).
 
-Everything else — the Mojo compiler, libbrotlienc, and the CMake shim build — is
-resolved and built by `pixi install`.
+`pixi install` brings both the Mojo compiler and libbrotlienc.
 
 ## Use
 
@@ -53,20 +51,19 @@ var page = decompress(page_stream, uncompressed_size)
 var blob = decompress_unsized(stream_bytes)
 ```
 
-Build the shim once, then build a consumer with this package on the import
-path:
+To build a consumer against a checkout, put this package on the import path. No
+link flags are needed:
 
 ```sh
-pixi install                                              # builds libbrotlimojo.{dylib,so} -> $CONDA_PREFIX/lib
-mojo build your.mojo -I ../brotli.mojo/src -o your-bin    # no link flags needed
+mojo build your.mojo -I ../brotli.mojo/src -o your-bin
 ```
 
-Only `compress` and `encoder_version` need the shim. It is found at run time, with or without `CONDA_PREFIX`
-(`src/brotli/_dlopen.mojo`): `$CONDA_PREFIX/lib/libbrotlimojo.dylib` (or `.so`;
-CMake picks the platform's natural extension) first, then next to the
-executable and in its `../lib`, then on the binary's rpath, which `mojo
-build` points at the environment it built in. So a binary built with `pixi
-run mojo build` also runs from a plain shell. When none has it, the first
+Only `compress` and `encoder_version` need libbrotlienc. It is found at run
+time, with or without `CONDA_PREFIX` (`src/brotli/_dlopen.mojo`):
+`$CONDA_PREFIX/lib/libbrotlienc.1.dylib` (`libbrotlienc.so.1` on Linux) first,
+then next to the executable and in its `../lib`, then on the binary's rpath,
+which `mojo build` points at the environment it built in. So a binary built with
+`pixi run mojo build` also runs from a plain shell. When none has it, the first
 such call raises an Error naming the places it looked and saying to set
 `CONDA_PREFIX`.
 
@@ -168,23 +165,6 @@ prediction for real data. There is no quality-11 compression benchmark, since a
 pass takes seconds. Every push to `main` re-runs them on a GitHub runner and
 appends to a history published at
 [magmalake.github.io/brotli.mojo/benchmarks](https://magmalake.github.io/brotli.mojo/benchmarks/).
-
-## Shim build
-
-`shim/` is a [pixi-build-cmake](https://pixi.sh) package: `CMakeLists.txt` links
-`shim/brotli_wrapper.c` against conda-forge's `libbrotlienc` and
-`libbrotlicommon`, producing `libbrotlimojo.{dylib,so}` (natural extension per
-platform), installed to `$CONDA_PREFIX/lib` by `pixi install`. Those packages
-ship only shared objects; `include/brotli/*.h` comes from the separate `brotli`
-package, which is a host-dependency of the shim for that reason alone.
-
-**Why a C shim, not calling libbrotli directly?** A single-call API means Mojo never reads back internal library
-state after a foreign call, and `dlopen`ing the shim at runtime means consumers
-never need `-l` link flags. The handle is opened once per process and never
-closed — on macOS a `dlopen`/`dlclose` cycle of an already-resident library
-costs around 450 µs — and is passed as a borrowed parameter to each worker function so Mojo's
-ASAP destruction cannot `dlclose` the library before the C call inside that
-worker runs.
 
 ## Status / scope
 

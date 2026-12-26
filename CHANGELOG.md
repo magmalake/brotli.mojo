@@ -8,12 +8,14 @@
 
 - Decompression is pure Mojo. libbrotlidec is not used, and libbrotlienc loads
   only when something is compressed. (#40)
+- Compression calls libbrotlienc directly.
 - `decompress_unsized` decodes once instead of retrying with bigger buffers.
 - `decompress_into` may overwrite bytes of `dst` past the count it returns.
 
 ### Removed
 
 - `decoder_version`, which gave libbrotlidec's version.
+- The C shim, and with it the `brotli-shim` package.
 
 ## 0.2.6 - 2026-12-25
 
