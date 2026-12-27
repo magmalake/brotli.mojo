@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-26
+
 - The one C function declared here, `_NSGetExecutablePath`, comes from the
   [`libc`](https://github.com/magmalake/libc.mojo) package.
 

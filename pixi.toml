@@ -1,7 +1,7 @@
 [workspace]
 authors = ["Marius S <39998+winding-lines@users.noreply.github.com>"]
 name = "brotli.mojo"
-version = "0.3.0"
+version = "0.3.1"
 description = "Brotli (RFC 7932) for Mojo: decompression in pure Mojo, compression through libbrotlienc. Brotli is a Parquet page codec."
 preview = ["pixi-build"]
 channels = [
@@ -59,7 +59,7 @@ bench = ["bench"]
 # import stays `from brotli import …`.
 [package]
 name = "brotli-mojo"
-version = "0.3.0"
+version = "0.3.1"
 description = "Brotli (RFC 7932) for Mojo: decompression in pure Mojo, compression through libbrotlienc. Brotli is a Parquet page codec."
 homepage = "https://magmalake.dev"
 repository = "https://github.com/magmalake/brotli.mojo"
