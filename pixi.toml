@@ -16,6 +16,7 @@ platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
 # it moves across all magmalake tins together.
 [dependencies]
 mojo-compiler = "==1.3.0"
+libc = { git = "https://github.com/magmalake/libc.mojo", rev = "b45deb4b678e0a38c4a07da2bac9bcc454733395" }
 libbrotlienc = ">=1.1,<2"
 # The `brotli` command-line tool, and Python for one generated stream, for the
 # tests only: they check the decoder against the tool.
@@ -77,11 +78,13 @@ format = "precompiled"
 
 [package.host-dependencies]
 mojo-compiler = "==1.3.0"
+libc = { git = "https://github.com/magmalake/libc.mojo", rev = "b45deb4b678e0a38c4a07da2bac9bcc454733395" }
 
 [package.build-dependencies]
 mojo-compiler = "==1.3.0"
 
 [package.run-dependencies]
 mojo-compiler = "==1.3.0"
+libc = { git = "https://github.com/magmalake/libc.mojo", rev = "b45deb4b678e0a38c4a07da2bac9bcc454733395" }
 # Only `compress` loads it.
 libbrotlienc = ">=1.1,<2"
