@@ -55,7 +55,7 @@ To build a consumer against a checkout, put this package on the import path. No
 link flags are needed:
 
 ```sh
-mojo build your.mojo -I ../brotli.mojo/src -o your-bin
+mojo build your.mojo -I ../brotli.mojo/src -I ../libc.mojo/src -o your-bin
 ```
 
 Only `compress` and `encoder_version` need libbrotlienc. It is found at run
