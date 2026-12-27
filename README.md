@@ -1,6 +1,6 @@
 # brotli.mojo
 
-[![mojoshelf](https://mojoshelf.org/badge/brotli-mojo.svg)](https://mojoshelf.org/tins/brotli-mojo) [![mojo nightly](https://mojoshelf.org/badge/brotli-mojo/nightly.svg)](https://mojoshelf.org/tins/brotli-mojo) [![Used by](https://mojourney.dev/badge/magmalake/brotli.mojo/used-by.svg)](https://mojourney.dev/repos/magmalake/brotli.mojo#used-by) [![Mojo version](https://mojourney.dev/badge/magmalake/brotli.mojo/mojo.svg)](https://mojourney.dev/repos/magmalake/brotli.mojo)
+[![Mojo Forge](https://img.shields.io/badge/Mojo_Forge-brotli-0ea5e9)](https://prefix.dev/channels/mojo-forge/packages/brotli) [![Used by](https://mojourney.dev/badge/magmalake/brotli.mojo/used-by.svg)](https://mojourney.dev/repos/magmalake/brotli.mojo#used-by) [![Mojo version](https://mojourney.dev/badge/magmalake/brotli.mojo/mojo.svg)](https://mojourney.dev/repos/magmalake/brotli.mojo)
 
 Brotli ([RFC 7932](https://www.rfc-editor.org/rfc/rfc7932)) for Mojo.
 **Decompression is pure Mojo**, with no C library. Compression uses
@@ -10,13 +10,18 @@ Part of [**magmalake**](https://magmalake.org) — data lake building blocks in 
 
 ## Install
 
+`brotli` is on [Mojo Forge](https://forge.mojolang.org), prebuilt for macOS (Apple silicon) and Linux (x86-64). It needs exactly Mojo 1.3.0:
+
 ```sh
-pixi shelf add brotli-mojo
+pixi init app -c conda-forge -c https://conda.modular.com/max -c https://forge.mojolang.org && cd app
+pixi add "mojo-compiler==1.3.0" "https://forge.mojolang.org::brotli"
 ```
 
-Working with a coding agent? `npx skills add mojoshelf/mojoshelf --skill mojoshelf-consume --yes` teaches it to find and install tins itself — it installs the `shelf` CLI too.
+Keep the `https://forge.mojolang.org::` part: conda-forge has a different package called `brotli`.
 
-That resolves the tin from [mojoshelf](https://mojoshelf.org) and adds it — along with the tins it depends on — as **pixi git source dependencies**. magmalake tins are not published to a conda channel, so `pixi add brotli-mojo` will not find them.
+[mojoshelf](https://mojoshelf.org) has `brotli-mojo` 0.2.6, which `pixi shelf add brotli-mojo`
+builds from source. Newer versions are only on Mojo Forge. Use one or the other in a project: they install
+the same files.
 
 ## Why brotli.mojo
 
