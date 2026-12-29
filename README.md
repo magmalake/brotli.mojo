@@ -19,10 +19,6 @@ pixi add "mojo-compiler==1.3.0" "https://forge.mojolang.org::brotli"
 
 Keep the `https://forge.mojolang.org::` part: conda-forge has a different package called `brotli`.
 
-[mojoshelf](https://mojoshelf.org) has `brotli-mojo` 0.2.6, which `pixi shelf add brotli-mojo`
-builds from source. Newer versions are only on Mojo Forge. Use one or the other in a project: they install
-the same files.
-
 ## Why brotli.mojo
 
 `BROTLI` is one of the seven compression codecs in the Parquet spec, and it was
